@@ -1,0 +1,13 @@
+/target
+/dist
+/vendor
+/settings.json
+*.exe
+*.zip
+*.key
+*.pem
+*.pfx
+*.dpapi
+.env
+.vscode/
+.idea/

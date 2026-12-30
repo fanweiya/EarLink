@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>EarLink</title>
+<style>
+*{box-sizing:border-box}
+:root{font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;color:#152e36;background:#f3f6f7;--teal:#007f71;--line:#dfe7e8;--muted:#60737c}
+body{margin:0;user-select:none}
+main{max-width:1080px;margin:auto;padding:0 28px 15px}
+button,select,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;background:white;height:40px;padding:0 13px;max-width:100%;outline-offset:2px}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:600}
+button:hover:enabled,select:hover:enabled{background:#f1faf7;color:#026f63}
+button:active:enabled{transform:translateY(1px)}
+button:disabled,select:disabled{cursor:default;opacity:.6}
+button.plain{border:0;color:var(--muted);background:transparent;padding:0 4px;height:30px;font-size:13px;font-weight:500}
+.primary{background:var(--teal);border-color:transparent;color:#fff;height:42px}
+.primary:hover:enabled{background:#00695e;color:white}
+.stop{background:#fff4ef;color:#ae4625;border-color:#f4dace}
+svg{height:18px;width:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+header,.row,.between,footer,.logo,.pill,.hint,.role{display:flex;align-items:center;gap:9px}
+header,.between,footer{justify-content:space-between}
+header{height:76px}
+.logo{font-size:22px;letter-spacing:-.65px;font-weight:700;gap:10px}
+.mark{display:grid;place-items:center;background:linear-gradient(145deg,#0bb6a1,#057463);color:white;border-radius:10px;width:34px;height:34px}
+.mark svg{width:25px;height:25px;stroke-width:2.3}
+.sub{color:#57717c;font-weight:400;letter-spacing:0;font-size:14px;padding-left:11px;margin-left:2px;border-left:1px solid #ccd8dc}
+.role{background:#e4ebed;padding:4px;gap:2px;border-radius:11px}
+.role button{background:none;border:0;height:32px;font-size:13px;color:#60747c;font-weight:500;border-radius:8px}
+.role button.selected{box-shadow:0 1px 4px #0a273318;background:white;color:var(--teal);font-weight:600}
+.role svg{width:16px}
+.hero{background:linear-gradient(115deg,#102f3a,#13434b 69%,#145952);border-radius:18px;height:148px;padding:26px 32px;color:white;display:grid;grid-template-columns:45% 55%;align-items:center;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;inset:0;background:radial-gradient(#96ffe927 1px,transparent 1.2px) 0 0/14px 14px;mask-image:linear-gradient(110deg,transparent 35%,black);pointer-events:none}
+.hero>div{z-index:1}
+.pill{color:#c4ddd9;font-size:13px;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:#97b1b6;box-shadow:0 0 0 4px #afc8c914;margin-left:3px}
+.online .dot{background:#61e8bd;box-shadow:0 0 0 4px #76f1bc24}
+.busy .dot{background:#ffcc83}
+h1,h2,p{margin:0}
+h1{font-size:25px;line-height:1.35;font-weight:600;margin:8px 0 7px;letter-spacing:.2px}
+#heroSub{font-size:13px;line-height:1.5;color:#bbd9d9}
+.route{display:grid;grid-template-columns:30% 40% 30%;text-align:center;align-items:center;gap:0}
+.route>div{min-width:0}
+.endpoint{display:grid;place-items:center;margin:0 auto 7px;width:58px;height:58px;border-radius:18px;border:1px solid #abeee43d;color:#cbffef;background:#9fe6d714}
+.endpoint svg{height:30px;width:30px;stroke-width:1.55}
+.route p{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#scope{height:39px;display:flex;align-items:center;justify-content:space-between;gap:3px;margin:0 -6px 23px;position:relative}
+#scope i{display:block;border-radius:2px;width:3px;background:#49d4b6;opacity:.64;transition:height .15s}
+.online #scope i{opacity:1;background:#6befc7}
+.cards{display:grid;grid-template-columns:1fr 1.07fr;gap:17px;margin-top:18px}
+article{padding:20px 21px;background:white;border:1px solid var(--line);border-radius:15px;box-shadow:0 2px 4px #102d3a03;min-width:0;display:flex;flex-direction:column;gap:13px;min-height:288px}
+h2{font-size:16px;font-weight:650}
+h2 svg{color:var(--teal)}
+label,.sm{font-size:13px;color:var(--muted)}
+.small{font-size:12px;color:var(--muted);line-height:1.65}
+#peerList {display:flex;flex-direction:column;gap:5px;max-height:92px;overflow:auto}
+#peerList:empty{display:none}
+#peerList button{display:flex;justify-content:space-between;font-size:13px;overflow:hidden;flex:none}
+.peerName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.device{display:flex;flex-direction:column;gap:7px;min-width:0}
+#ip,select{width:100%;background-color:#f9fbfb;text-overflow:ellipsis;font-size:13px;height:38px}
+#ip{font-size:15px;letter-spacing:.4px;user-select:text}
+#ip:focus,select:focus{outline:2px solid #08877751;border-color:var(--teal)}
+#ip:disabled{color:#506574}
+#connect{width:100%;margin-top:auto}
+.hint{background:#f2f8f6;color:#537069;padding:10px 12px;align-items:flex-start;font-size:12px;line-height:1.65;border-radius:8px}
+.hint svg{margin-top:1px;width:16px;height:16px;color:#158674}
+#sourceIps{user-select:text;overflow-wrap:anywhere}
+#notice{font-size:13px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+#notice.warn,#alert{color:#a24c28}
+#alert{margin:8px 0}
+.switch{padding:0;border:0;gap:10px;color:#455d63;background:transparent;height:24px;font-size:13px;font-weight:400}
+.track{position:relative;background:#bfcccf;border-radius:15px;width:34px;height:20px;flex:none;display:block;transition:.15s}
+.track:after{position:absolute;content:"";width:14px;height:14px;left:3px;top:3px;background:white;box-shadow:0 1px 2px #0c223135;border-radius:50%;transition:.15s}
+.switch[aria-checked=true] .track{background:var(--teal)}
+.switch[aria-checked=true] .track:after{transform:translateX(14px)}
+.bar{background:#e5eded;width:58px;height:5px;border-radius:99px;overflow:hidden}
+.bar b{background:#10ac8d;display:block;height:100%;width:0;transition:width .14s;border-radius:99px}
+#pair{text-align:center;background:#ecf9f5;border-radius:11px;padding:14px}
+#code{font-family:Consolas,monospace;font-size:28px;font-weight:bold;color:#047c66;letter-spacing:6px;margin:5px}
+#approve{height:34px;width:100%;margin-top:6px}
+#driver,#bluetooth,#installCable{color:var(--teal);justify-content:start;font-weight:600;height:23px}
+#deviceHint{margin-top:auto}
+#connected{background:#f3f8f8;padding:14px;border-radius:10px;font-size:13px}
+#peerAddress{margin-top:6px;user-select:text;overflow-wrap:anywhere}
+footer{padding:13px 3px 0;color:var(--muted)}
+footer>.row{gap:16px}
+#forget{color:#a24c28}
+#check[data-new=true]{color:var(--teal);font-weight:bold}
+dialog{border:1px solid var(--line);border-radius:18px;padding:24px;width:404px;color:inherit;box-shadow:0 22px 66px #102f3a24}
+dialog::backdrop{background:#09222e5e}
+dialog .mark{width:40px;height:40px}
+dialog h2{font-size:18px}
+dialog .sm{font-size:12px}
+#updateText{margin:18px 0;line-height:1.7;overflow-wrap:anywhere}
+#updateText[data-error=true]{color:#a24c28}
+dialog .buttons{border-top:1px solid var(--line);padding-top:16px;margin-top:18px;gap:8px}
+dialog button.primary{height:38px}
+#updateLink{color:var(--teal)}
+dialog .switch{font-size:13px}
+#updateBusy{accent-color:var(--teal);width:100%;height:5px;display:block;margin:-4px 0 18px}
+[hidden]{display:none!important}
+@media(max-height:565px){header{height:63px}.hero{height:125px;padding:14px 24px}.cards{margin-top:12px}article{padding:15px 17px;gap:10px;min-height:264px}footer{padding-top:8px}}
+</style>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="wave" viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/></symbol>
+<symbol id="head" viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0 1 18 0v4"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></symbol>
+<symbol id="pc" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+<symbol id="rotate" viewBox="0 0 24 24"><path d="M20 5v6h-6m5-2A8 8 0 1 0 19 16"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6m-4-2 2-2a5 5 0 0 1 7 7l-3 3m-4 2-2 2a5 5 0 0 1-7-7l3-3"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M4 5h8m4 0h4M4 12h3m4 0h9M4 19h9m4 0h3"/><circle cx="14" cy="5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="19" r="2"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 20h16"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+</svg>
+<main>
+<header>
+<div class="logo"><span class="mark"><svg><use href="#wave"/></svg></span>EarLink<span class="sub">耳机共享</span></div>
+<div class="role"><button id="headset" data-act="headset"><svg><use href="#head"/></svg>这台连耳机</button><button id="source" data-act="source"><svg><use href="#pc"/></svg>这台发声音</button></div>
+</header>
+<section id="hero" class="hero">
+<div><div class="pill"><span class="dot"></span><span id="phase">正在准备</span></div>
+<h1 id="title">连接另一台电脑</h1><p id="heroSub">同一个局域网内共享耳机和麦克风</p></div>
+<div class="route"><div><div class="endpoint"><svg><use href="#pc"/></svg></div><p id="pcName">发声电脑</p></div>
+<div id="scope"></div>
+<div><div class="endpoint"><svg><use href="#head"/></svg></div><p id="hpName">耳机电脑</p></div></div>
+</section>
+<div class="cards">
+<article>
+<div class="between"><h2 class="row"><svg><use href="#link"/></svg><span id="connLabel">发声电脑</span></h2><button class="plain" id="search" data-act="search"><svg><use href="#rotate"/></svg><span id="findLabel">查找</span></button></div>
+<div id="peerList"></div>
+<div id="address" class="device"><label for="ip">对方的局域网 IP</label><input id="ip" autocomplete="off" placeholder="输入发声电脑的 IP 地址" maxlength="15" spellcheck="false"></div>
+<div id="connected"><b id="who"></b><p id="peerAddress" class="small"></p></div>
+<div id="pair" hidden><div class="sm">请核对两台电脑上的六位码</div><div id="code"></div><button class="primary" id="approve">两边一致，确认配对</button></div>
+<div id="notice"></div>
+<button id="connect" class="primary">连接</button>
+</article>
+<article>
+<div class="between"><h2 class="row"><svg><use href="#sliders"/></svg>音频设备</h2><button class="plain" data-act="refresh"><svg><use href="#rotate"/></svg>刷新</button></div>
+<div class="device">
+<div class="between"><label for="out" id="outLabel">耳机播放</label><span class="bar"><b id="sysLevel"></b></span></div>
+<select id="out"></select>
+</div>
+<div class="device">
+<div class="between"><div class="row"><label for="input" id="inLabel">回传麦克风</label><span class="bar"><b id="micLevel"></b></span></div>
+<button id="talk" data-act="talk" class="switch" role="switch" aria-label="回传麦克风" aria-checked="false"><span id="micState">已关闭</span><i class="track"></i></button></div>
+<select id="input"></select>
+</div>
+<div class="hint" id="deviceHint"><svg><use href="#info"/></svg><div><span id="hint"></span><button id="bluetooth" class="plain" data-act="bluetooth" hidden>蓝牙设置 ↗</button><button id="installCable" class="plain" data-act="installCable" hidden>下载并打开安装程序</button><button id="driver" class="plain" data-act="driver" hidden>官网 ↗</button></div></div>
+</article>
+</div>
+<div id="alert" hidden></div>
+<footer>
+<div class="row"><button data-act="startup" id="startup" role="switch" class="switch" aria-checked="false"><i class="track"></i>开机启动</button><button id="forget" hidden class="plain">解除配对</button></div>
+<div class="row"><button class="plain" id="check" data-act="checkUpdate">检查更新</button><button class="plain" data-act="sound">系统声音设置</button><button class="plain" data-act="hide"><svg><use href="#down"/></svg>收起到托盘</button></div>
+</footer>
+</main>
+<dialog id="updateDialog" aria-labelledby="updateTitle">
+ <div class="between">
+  <div class="row"><span class="mark"><svg><use href="#wave"/></svg></span>
+   <div><h2 id="updateTitle">软件更新</h2><p class="sm" id="installedVersion"></p></div>
+  </div>
+  <button class="plain" data-act="dismissUpdate" aria-label="关闭">关闭</button>
+ </div>
+ <p id="updateText" aria-live="polite"></p>
+ <progress id="updateBusy" hidden></progress>
+ <button data-act="autoCheck" id="autoCheck" role="switch" class="switch" aria-checked="false"><i class="track"></i>每次启动时检查更新</button>
+ <div class="between buttons">
+  <button class="plain" id="updateLink" data-act="releasePage">GitHub 发行说明 ↗</button>
+  <button class="primary" id="updateAction">检查更新</button>
+ </div>
+</dialog>
+<script>
+const $=id=>document.getElementById(id), text=(id,t)=>{$(id).textContent=t}, show=(id,b)=>{$(id).hidden=!b};
+const send=(action,value='')=>window.ipc.postMessage(JSON.stringify({action,value}));
+let model,ipEdited=false,forgetTimer;
+const bars=[4,8,13,9,15,24,13,17,27,37,20,11,16,25,14,9,17,29,16,11,7,4,8,4];
+bars.forEach(height=>{const i=document.createElement('i'); i.style.height=height+'px';$('scope').append(i)});
+document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>send(b.dataset.act));
+$('ip').oninput=()=>ipEdited=true;
+$('ip').onkeydown=e=>{if(e.key==='Enter'&&!model.active)$('connect').click()};
+$('connect').onclick=()=>{send(model.active?'stop':'start',model.source?'':$('ip').value);ipEdited=false};
+$('approve').onclick=()=>send('confirm',$('code').textContent);
+$('forget').onclick=()=>{
+  if(forgetTimer){send('forget');clearTimeout(forgetTimer);forgetTimer=0;text('forget','解除配对');return}
+  text('forget','再次点击确认解除');
+  forgetTimer=setTimeout(()=>{text('forget','解除配对');forgetTimer=0},3500)
+};
+$('out').onchange=e=>send(model.source?'system':'headphones',e.target.value);
+$('input').onchange=e=>send(model.source?'cable':'mic',e.target.value);
+function choices(id,key,items,first){
+  const el=$(id), serial=JSON.stringify([key,items,first]);
+  if(serial===el.dataset.key)return;
+  el.dataset.key=serial;
+  el.replaceChildren(new Option(first,''));
+  items.forEach(s=>el.add(new Option(s,s)));
+  if(key&&!items.includes(key))el.add(new Option('未连接 · '+key,key));
+  el.value=key;el.title=el.selectedOptions[0]?.text||'';
+}
+function hosts(peers){
+  const el=$('peerList'), serial=JSON.stringify(peers);
+  if(el.dataset.key===serial)return;
+  el.dataset.key=serial; el.replaceChildren();
+  for(const [name,ip] of peers) {
+    const b=document.createElement('button'),n=document.createElement('span'),a=document.createElement('span');
+    n.className='peerName';n.textContent=name;a.className='small';a.textContent=ip;b.append(n,a);
+    b.onclick=()=>{ipEdited=false;$('ip').value=ip;send('start',ip)};
+    el.append(b);
+  }
+}
+function meter(id,peak){$(id).style.width=Math.min(100,Math.sqrt(peak/32768)*118)+'%'}
+const updateDialog=$('updateDialog');
+updateDialog.oncancel=e=>{e.preventDefault();send('dismissUpdate')};
+function renderUpdate(m){
+  const u=m.update, busy=['checking','downloading'].includes(u.phase);
+  const ready=u.phase==='ready', available=u.phase==='available';
+  text('check',ready?'安装更新':available?'发现新版':'检查更新');
+  $('check').dataset.new=String(ready||available);
+  if(!u.visible){if(updateDialog.open)updateDialog.close();return}
+  text('installedVersion','EarLink  v'+m.version+'  ·  Windows x64');
+  text('updateText',u.message);
+  $('updateText').dataset.error=String(u.phase==='error');
+  show('updateBusy',busy);
+  $('autoCheck').setAttribute('aria-checked',String(m.autoCheck));
+  const [label,action]=ready?['重启安装','applyUpdate']:available?['下载新版','downloadUpdate']:
+    busy?['稍后查看','dismissUpdate']:u.phase==='current'?['完成','dismissUpdate']:['重新检查','checkUpdate'];
+  text('updateAction',label);
+  $('updateAction').onclick=()=>send(action);
+  if(!updateDialog.open)updateDialog.showModal();
+}
+function render(m){
+  model=m;
+  renderUpdate(m);
+  const s=m.state,d=m.devices,src=m.source,active=m.active,online=s.phase==='online',pair=s.phase==='pair',asking=pair&&!!s.code;
+  const peer=s.peer||m.peer||m.peers.find(([n,ip])=>ip===m.host)?.[0]||'发声电脑';
+  const clock=[Math.floor(m.seconds/3600),Math.floor(m.seconds/60)%60,m.seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
+  $('source').classList.toggle('selected',src);$('headset').classList.toggle('selected',!src);
+  $('hero').className='hero '+(online?'online':active?'busy':'');
+  text('phase',online?'已加密连接   ·   '+clock:pair?'首次配对':active?(src?'共享已开启':'正在连接'):'未连接');
+  text('title',online?(s.mic?'正在双向通话':'正在传送系统声音'):pair?'核对配对码':src?(active?'等待耳机电脑':'共享这台电脑的声音'):active?'等待发声电脑':'用耳机听另一台电脑');
+  text('heroSub',online?'48 kHz   ·   双声道   ·   '+(s.mic?'麦克风已接通':'麦克风已关闭'):pair?'双方确认后才会开始传送声音。':src?'在耳机电脑上选择这台电脑即可连接。':'在另一台电脑上选择「这台发声音」。');
+  text('pcName',src?m.name:peer);text('hpName',src?s.peer||m.peer||'耳机电脑':m.name);
+  [...$('scope').children].forEach((i,k)=>i.style.height=(online?3+bars[k]*Math.min(1,Math.sqrt(s.system_peak/20000)):bars[k]*.79)+'px');
+  text('connLabel',src?'本机共享':online?'当前连接':'发声电脑');
+  show('search',!src&&!active);$('search').disabled=m.searching;text('findLabel',m.searching?'查找中':'重新查找');
+  if(!ipEdited&&document.activeElement!==$('ip'))$('ip').value=m.host;
+  $('ip').disabled=active;show('address',!src&&!online&&!pair);
+  hosts(!src&&!active?m.peers:[]);
+  show('connected',src||online||pair);
+  text('who',online||pair?s.peer:m.name);
+  text('peerAddress',online||pair?s.address:'本机 IP   '+(m.ips.slice(0,3).join('  /  ')||'未找到网络'));
+  show('pair',asking);text('code',s.code);$('approve').disabled=m.confirmed;
+  text('approve',m.confirmed?'等待另一端确认':'两边一致，确认配对');
+  const notice=online?(src?'系统声音正发往耳机电脑。':'已记住这台电脑，下次将自动重连。'):pair?(asking?'仅在两端显示的数字相同时确认。':'等待对方核对配对码…'):active?s.detail:src?'开启共享后，局域网中的耳机电脑即可找到本机。':m.peers.length?'点击上方电脑即可连接，也可手动输入 IP。':m.searching?'正在查找同一局域网内的电脑…':'未发现发声电脑。请在对方开启共享，或直接尝试上面的地址。';
+  text('notice',notice);$('notice').className=['error','retry'].includes(s.phase)?'warn':'';
+  $('connect').className=active?'stop':'primary';text('connect',pair?'取消配对':src?(active?'停止共享':'开启共享'):active?(online?'断开连接':'停止重试'):'连接');
+  text('outLabel',src?'发送系统声音':'耳机播放');
+  text('inLabel',src?'麦克风接收设备':'回传麦克风');
+  choices('out',src?m.system:m.headphones,d.outputs,'系统默认 · '+(d.default_out||'未找到播放设备'));
+  choices('input',src?m.cable:m.mic,src?d.cables:d.inputs,src?'仅传送系统声音':'系统默认 · '+(d.default_in||'未找到麦克风'));
+  show('talk',!src);$('talk').disabled=!online||!s.cable||!m.micReady;$('talk').setAttribute('aria-checked',String(s.mic));
+  text('micState',s.mic?'已开启':'已关闭');meter('sysLevel',s.system_peak);meter('micLevel',s.mic_peak);
+  const need=src&&!d.cables.length;
+  show('driver',need);show('installCable',need);$('installCable').disabled=m.installing;
+  text('installCable',m.installing?'正在验证安装包…':m.bundledCable?'安装麦克风驱动':'下载并打开安装程序');
+  text('driver','支持作者 ↗');
+  const noMic=!m.micReady;
+  show('bluetooth',!src&&noMic);
+  let hint=src?(need?'回传语音可选装 VB-CABLE，安装后重启。来自 www.vb-cable.com，欢迎捐赠。':m.cable?'通话软件的麦克风请选择 CABLE Output。':'选择 CABLE Input 后，另一台电脑可回传麦克风。'):online&&!s.cable?'请在发声电脑安装或选择 VB-CABLE 后再开启麦克风。':noMic?'未检测到实体麦克风。请连接耳机的免提设备后刷新。':s.mic?'麦克风正在回传。使用蓝牙免提模式时，音质可能降低。':'连接后可开启麦克风。断开或重启时会自动关闭。';
+  if(s.warning&&!(src&&need))hint=s.warning;
+  text('hint',hint+' ');
+  $('startup').setAttribute('aria-checked',String(m.startup));show('forget',!!m.peer);
+  show('alert',!!m.alert);text('alert',m.alert)
+}
+send('ready');
+</script>
+</body>
+</html>

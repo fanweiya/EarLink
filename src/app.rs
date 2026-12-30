@@ -59,7 +59,7 @@ impl App {
         };
         app.restart();
         if app.cfg.check_on_start {
-            app.updater.check(false);
+            app.updater.check(false, app.cfg.route);
         }
         Ok(app)
     }
@@ -79,7 +79,7 @@ impl App {
     }
 
     fn search(&mut self) {
-        if self.searching.is_some() {
+        if self.cfg.source || self.cfg.active || self.searching.is_some() {
             return;
         }
         let (tx, rx) = mpsc::channel();
@@ -149,11 +149,15 @@ impl App {
                 if self.updater.phase == "available" || self.updater.phase == "ready" {
                     self.updater.visible = true
                 } else {
-                    self.updater.check(true)
+                    self.updater.check(true, self.cfg.route)
                 }
             }
             "dismissUpdate" => self.updater.visible = false,
-            "downloadUpdate" => self.updater.fetch()?,
+            "downloadUpdate" => self.updater.fetch(self.cfg.route)?,
+            "route" => {
+                self.cfg.route = serde_json::from_value(serde_json::Value::String(value))?;
+                return self.cfg.save();
+            }
             "autoCheck" => {
                 self.cfg.check_on_start = !self.cfg.check_on_start;
                 return self.cfg.save();
@@ -302,8 +306,13 @@ impl App {
             _ => (),
         }
         if self.cfg != next {
+            let resume_search = self.cfg.source != next.source || self.cfg.active != next.active;
             self.cfg = next;
             self.restart();
+            if resume_search {
+                self.peers.clear();
+                self.search();
+            }
             self.cfg.save()?;
         }
         Ok(())
@@ -325,7 +334,7 @@ impl App {
             "micReady":self.devices.mic_ready(&c.mic),"confirmed":self.link.approved.load(Relaxed),
             "installing":self.installing.is_some(),
             "version":crate::package::CURRENT,"update":self.updater,"autoCheck":c.check_on_start,
-            "bundledCable":cfg!(bundled_cable),
+            "bundledCable":cfg!(bundled_cable),"route":c.route,
             "seconds":self.state.since.map_or(0,|s|s.elapsed().as_secs())
         })
         .to_string()

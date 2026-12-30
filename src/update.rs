@@ -6,10 +6,51 @@ use anyhow::{bail, ensure, Context, Result};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, process::Command, sync::mpsc, thread, time::Duration};
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 pub const RELEASES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
 const API: &str = "https://api.github.com/repos/fanweiya/EarLink/releases/latest";
 const ASSET: &str = "EarLink-Setup.exe";
+const COM: &str = "https://gh-proxy.com/";
+const ORG: &str = "https://gh-proxy.org/";
+const DIRECT: &str = "";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Route {
+    #[default]
+    Com,
+    Org,
+    Direct,
+}
+
+impl Route {
+    // Ask GitHub for fresh metadata first. Mirror only public, fixed release URLs.
+    fn sources(self, metadata: bool) -> &'static [&'static str] {
+        match (self, metadata) {
+            (Self::Direct, _) => &[DIRECT],
+            (Self::Com, true) => &[DIRECT, COM, ORG],
+            (Self::Org, true) => &[DIRECT, ORG, COM],
+            (Self::Com, false) => &[COM, ORG, DIRECT],
+            (Self::Org, false) => &[ORG, COM, DIRECT],
+        }
+    }
+    fn attempt<T>(
+        self,
+        origin: &str,
+        metadata: bool,
+        mut request: impl FnMut(&str) -> Result<T>,
+    ) -> Result<T> {
+        let mut last = None;
+        for base in self.sources(metadata) {
+            match request(&format!("{base}{origin}")) {
+                Ok(data) => return Ok(data),
+                Err(e) => last = Some(e),
+            }
+        }
+        Err(last.unwrap()).context("可用的更新线路均未成功")
+    }
+}
 
 #[derive(Deserialize)]
 struct Release {
@@ -46,8 +87,16 @@ fn parse_release(bytes: &[u8]) -> Result<Version> {
 
 fn get(url: &str, limit: usize, seconds: u64) -> Result<Vec<u8>> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(
+            TlsConfig::builder()
+                .provider(TlsProvider::NativeTls)
+                .root_certs(RootCerts::PlatformVerifier)
+                .build(),
+        )
         .user_agent(concat!("EarLink/", env!("CARGO_PKG_VERSION")))
         .timeout_global(Some(Duration::from_secs(seconds)))
+        .timeout_connect(Some(Duration::from_secs(5)))
+        .timeout_recv_response(Some(Duration::from_secs(10)))
         .https_only(true)
         .max_redirects(5)
         .build()
@@ -66,25 +115,35 @@ fn get(url: &str, limit: usize, seconds: u64) -> Result<Vec<u8>> {
         .read_to_vec()?)
 }
 
-fn latest() -> Result<Version> {
-    parse_release(&get(API, 1024 * 1024, 18)?)
+fn latest(route: Route) -> Result<Version> {
+    route.attempt(API, true, |url| parse_release(&get(url, 1024 * 1024, 12)?))
 }
 
-fn download(version: &Version) -> Result<Vec<u8>> {
-    let url = format!(
+fn asset_url(version: &Version) -> String {
+    format!(
         "{}/releases/download/v{version}/{ASSET}",
         env!("CARGO_PKG_REPOSITORY")
-    );
-    get(&url, package::MAX_SIZE, 120)
+    )
+}
+
+fn fetch_verified(
+    version: &Version,
+    route: Route,
+    mut request: impl FnMut(&str) -> Result<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    route.attempt(&asset_url(version), false, |url| {
+        let bytes = request(url)?;
+        package::verify_update(&bytes, version)?;
+        Ok(bytes)
+    })
 }
 
 fn stage_path() -> Result<PathBuf> {
     Ok(settings::dir()?.join("EarLink-Update.exe"))
 }
 
-fn stage(version: &Version) -> Result<()> {
-    let bytes = download(version)?;
-    package::verify_update(&bytes, version)?;
+fn stage(version: &Version, route: Route) -> Result<()> {
+    let bytes = fetch_verified(version, route, |url| get(url, package::MAX_SIZE, 75))?;
     let path = stage_path()?;
     let temp = path.with_extension("part");
     fs::write(&temp, bytes)?;
@@ -135,25 +194,27 @@ impl Updater {
         });
     }
 
-    pub fn check(&mut self, visible: bool) {
+    pub fn check(&mut self, visible: bool, route: Route) {
         self.visible = visible;
         if self.pending.is_some() || self.phase == "ready" {
             return;
         }
         self.version.clear();
-        self.spawn("checking", "正在查询 GitHub 最新正式版…", || {
-            latest().map(Event::Latest)
-        });
+        self.spawn(
+            "checking",
+            "正在查询 GitHub 最新正式版…",
+            move || latest(route).map(Event::Latest),
+        );
     }
 
-    pub fn fetch(&mut self) -> Result<()> {
+    pub fn fetch(&mut self, route: Route) -> Result<()> {
         ensure!(self.phase == "available", "请先检查更新");
         let v = stable_version(&self.version)?;
         self.spawn(
             "downloading",
             "正在下载并验证安装包签名…",
             move || {
-                stage(&v)?;
+                stage(&v, route)?;
                 Ok(Event::Ready)
             },
         );
@@ -247,7 +308,7 @@ mod tests {
         let mut up = Updater::default();
         up.finish(Ok(Event::Latest(stable_version(CURRENT).unwrap())));
         assert_eq!(up.phase, "current");
-        assert!(up.fetch().is_err());
+        assert!(up.fetch(Route::Com).is_err());
         up.finish(Ok(Event::Latest(Version::new(999, 0, 0))));
         assert_eq!(up.phase, "available");
         assert!(up.install().is_err());
@@ -256,10 +317,61 @@ mod tests {
     }
 
     #[test]
+    fn proxy_order_fallback_and_direct_only() {
+        let mut visits = vec![];
+        let url = asset_url(&Version::new(1, 2, 3));
+        let payload = Route::Com
+            .attempt(&url, false, |candidate| {
+                visits.push(candidate.to_owned());
+                if candidate.starts_with(COM) {
+                    bail!("timeout")
+                }
+                Ok(7)
+            })
+            .unwrap();
+        assert_eq!(payload, 7);
+        assert_eq!(visits, [format!("{COM}{url}"), format!("{ORG}{url}")]);
+        assert_eq!(Route::Org.sources(false), [ORG, COM, DIRECT]);
+        assert_eq!(Route::Com.sources(true), [DIRECT, COM, ORG]);
+        assert_eq!(Route::Direct.sources(false), [DIRECT]);
+        assert_eq!(Route::Direct.sources(true), [DIRECT]);
+    }
+
+    #[test]
+    fn unverified_mirror_downloads_never_reach_disk() {
+        let mut attempts = 0;
+        let result = fetch_verified(&Version::new(999, 0, 0), Route::Org, |_| {
+            attempts += 1;
+            Ok(b"<html>not an update</html>".to_vec())
+        });
+        assert!(result.is_err());
+        assert_eq!(attempts, 3);
+    }
+
+    #[test]
+    #[ignore = "Requires network access for a public GitHub release fixture"]
+    fn live_mirrors_match_direct_downloads() -> Result<()> {
+        let url = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_checksums.txt";
+        let bytes = get(url, 131072, 20)?;
+        ensure!(bytes.len() > 256 && bytes.windows(7).any(|w| w == b"windows"));
+        for prefix in [COM, ORG] {
+            ensure!(
+                bytes == get(&format!("{prefix}{url}"), 131072, 20)?,
+                "{prefix} 返回不同文件"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "Requires a published GitHub release"]
     fn live_release_is_authentic() -> Result<()> {
-        let latest = latest()?;
-        ensure!(package::verify(&download(&latest)?)? == latest);
+        let latest = latest(Route::Direct)?;
+        let url = asset_url(&latest);
+        for prefix in [DIRECT, COM, ORG] {
+            let bytes = get(&format!("{prefix}{url}"), package::MAX_SIZE, 75)?;
+            ensure!(package::verify(&bytes)? == latest);
+        }
         Ok(())
     }
 }

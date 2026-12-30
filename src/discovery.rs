@@ -144,6 +144,15 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Requires another EarLink PC sharing on the same LAN"]
+    fn live_discovery() -> Result<()> {
+        let peers = search()?;
+        ensure!(!peers.is_empty(), "未收到其他 EarLink 发声电脑的响应");
+        println!("发现 {} 台发声电脑", peers.len());
+        Ok(())
+    }
+
+    #[test]
     fn receives_actual_sender_address() -> Result<()> {
         let listener = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
         listener.set_read_timeout(Some(Duration::from_secs(1)))?;

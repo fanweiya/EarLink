@@ -35,6 +35,12 @@ $binary = Join-Path $meta.target_directory 'release\earlink.exe'
 $setup = Join-Path $PSScriptRoot 'dist\EarLink-Setup.exe'
 Invoke-CargoBuildStep test --release --locked
 Invoke-CargoBuildStep build --release --locked
+$image = [IO.File]::ReadAllBytes($binary)
+foreach ($encoding in @([Text.Encoding]::ASCII, [Text.Encoding]::Unicode)) {
+    if ($encoding.GetString($image).Contains($env:USERPROFILE)) {
+        throw 'Local user path found in the release image.'
+    }
+}
 if ($Unsigned) {
     Copy-Item -LiteralPath $binary -Destination 'dist\EarLink-local.exe' -Force
     Write-Output 'Local unsigned build only. Do not distribute this build as an update.'

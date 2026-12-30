@@ -15,6 +15,7 @@ pub struct Settings {
     pub cable_off: bool,
     pub active: bool,
     pub check_on_start: bool,
+    pub route: crate::update::Route,
     pub peer_key: String,
     pub peer_name: String,
     pub identity: String,
@@ -155,6 +156,19 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_settings_keep_pairing_and_default_to_proxy() -> Result<()> {
+        let mut old: Settings = serde_json::from_str(r#"{"peer_key":"saved","active":true}"#)?;
+        assert_eq!(old.route, crate::update::Route::Com);
+        assert!(!old.check_on_start);
+        old.route = crate::update::Route::Org;
+        let saved: Settings = serde_json::from_slice(&serde_json::to_vec(&old)?)?;
+        assert_eq!(saved.route, crate::update::Route::Org);
+        assert_eq!(saved.peer_key, "saved");
+        assert!(saved.active);
+        Ok(())
+    }
 
     #[test]
     fn call_uses_matching_headset() {

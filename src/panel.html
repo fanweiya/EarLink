@@ -89,7 +89,7 @@ footer{padding:13px 3px 0;color:var(--muted)}
 footer>.row{gap:16px}
 #forget{color:#a24c28}
 #check[data-new=true]{color:var(--teal);font-weight:bold}
-dialog{border:1px solid var(--line);border-radius:18px;padding:24px;width:404px;color:inherit;box-shadow:0 22px 66px #102f3a24}
+dialog{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;width:404px;color:inherit;box-shadow:0 22px 66px #102f3a24}
 dialog::backdrop{background:#09222e5e}
 dialog .mark{width:40px;height:40px}
 dialog h2{font-size:18px}
@@ -99,6 +99,8 @@ dialog .sm{font-size:12px}
 dialog .buttons{border-top:1px solid var(--line);padding-top:16px;margin-top:18px;gap:8px}
 dialog button.primary{height:38px}
 #updateLink{color:var(--teal)}
+#routeSettings{margin:0 0 15px}
+#routeSettings select{font-size:13px;height:36px}
 dialog .switch{font-size:13px}
 #updateBusy{accent-color:var(--teal);width:100%;height:5px;display:block;margin:-4px 0 18px}
 [hidden]{display:none!important}
@@ -131,7 +133,7 @@ dialog .switch{font-size:13px}
 <article>
 <div class="between"><h2 class="row"><svg><use href="#link"/></svg><span id="connLabel">发声电脑</span></h2><button class="plain" id="search" data-act="search"><svg><use href="#rotate"/></svg><span id="findLabel">查找</span></button></div>
 <div id="peerList"></div>
-<div id="address" class="device"><label for="ip">对方的局域网 IP</label><input id="ip" autocomplete="off" placeholder="输入发声电脑的 IP 地址" maxlength="15" spellcheck="false"></div>
+<div id="address" class="device"><label for="ip">手动连接 · 局域网 IP</label><input id="ip" autocomplete="off" placeholder="也可以直接点选发现的电脑" maxlength="15" spellcheck="false"></div>
 <div id="connected"><b id="who"></b><p id="peerAddress" class="small"></p></div>
 <div id="pair" hidden><div class="sm">请核对两台电脑上的六位码</div><div id="code"></div><button class="primary" id="approve">两边一致，确认配对</button></div>
 <div id="notice"></div>
@@ -166,6 +168,15 @@ dialog .switch{font-size:13px}
  </div>
  <p id="updateText" aria-live="polite"></p>
  <progress id="updateBusy" hidden></progress>
+ <div id="routeSettings" class="device">
+  <label for="route">下载线路</label>
+  <select id="route">
+    <option value="com">gh-proxy.com 优先</option>
+    <option value="org">gh-proxy.org 优先</option>
+    <option value="direct">仅 GitHub 直连</option>
+  </select>
+  <p class="small" id="routeInfo"></p>
+ </div>
  <button data-act="autoCheck" id="autoCheck" role="switch" class="switch" aria-checked="false"><i class="track"></i>每次启动时检查更新</button>
  <div class="between buttons">
   <button class="plain" id="updateLink" data-act="releasePage">GitHub 发行说明 ↗</button>
@@ -212,6 +223,7 @@ function hosts(peers){
 }
 function meter(id,peak){$(id).style.width=Math.min(100,Math.sqrt(peak/32768)*118)+'%'}
 const updateDialog=$('updateDialog');
+$('route').onchange=e=>send('route',e.target.value);
 updateDialog.oncancel=e=>{e.preventDefault();send('dismissUpdate')};
 function renderUpdate(m){
   const u=m.update, busy=['checking','downloading'].includes(u.phase);
@@ -223,6 +235,9 @@ function renderUpdate(m){
   text('updateText',u.message);
   $('updateText').dataset.error=String(u.phase==='error');
   show('updateBusy',busy);
+  if($('route').value!==m.route)$('route').value=m.route;
+  $('route').disabled=busy;
+  text('routeInfo',m.route==='direct'?'只访问 GitHub，不使用下载代理。':'加速失败会尝试另一条线路，最后直连 GitHub。所有安装包都必须通过签名验证。');
   $('autoCheck').setAttribute('aria-checked',String(m.autoCheck));
   const [label,action]=ready?['重启安装','applyUpdate']:available?['下载新版','downloadUpdate']:
     busy?['稍后查看','dismissUpdate']:u.phase==='current'?['完成','dismissUpdate']:['重新检查','checkUpdate'];
@@ -253,7 +268,7 @@ function render(m){
   text('peerAddress',online||pair?s.address:'本机 IP   '+(m.ips.slice(0,3).join('  /  ')||'未找到网络'));
   show('pair',asking);text('code',s.code);$('approve').disabled=m.confirmed;
   text('approve',m.confirmed?'等待另一端确认':'两边一致，确认配对');
-  const notice=online?(src?'系统声音正发往耳机电脑。':'已记住这台电脑，下次将自动重连。'):pair?(asking?'仅在两端显示的数字相同时确认。':'等待对方核对配对码…'):active?s.detail:src?'开启共享后，局域网中的耳机电脑即可找到本机。':m.peers.length?'点击上方电脑即可连接，也可手动输入 IP。':m.searching?'正在查找同一局域网内的电脑…':'未发现发声电脑。请在对方开启共享，或直接尝试上面的地址。';
+  const notice=online?(src?'系统声音正发往耳机电脑。':'已记住这台电脑，下次将自动重连。'):pair?(asking?'仅在两端显示的数字相同时确认。':'等待对方核对配对码…'):active?s.detail:src?'开启共享后，局域网中的耳机电脑即可找到本机。':m.peers.length?'点击上方电脑即可连接，也可手动输入 IP。':m.searching?'正在查找同一局域网内的电脑…':'等待对方开启共享，列表会自动刷新。也可手动输入 IP。';
   text('notice',notice);$('notice').className=['error','retry'].includes(s.phase)?'warn':'';
   $('connect').className=active?'stop':'primary';text('connect',pair?'取消配对':src?(active?'停止共享':'开启共享'):active?(online?'断开连接':'停止重试'):'连接');
   text('outLabel',src?'发送系统声音':'耳机播放');
@@ -275,6 +290,9 @@ function render(m){
   show('alert',!!m.alert);text('alert',m.alert)
 }
 send('ready');
+setInterval(()=>{
+  if(model && !model.source && !model.active && !model.searching && !document.hidden && !updateDialog.open)send('search');
+},5000);
 </script>
 </body>
 </html>

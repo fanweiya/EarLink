@@ -26,3 +26,12 @@ cargo build --locked --release
 已定参数：48 kHz、16 位双声道 PCM、每帧 10 毫秒、每方向约 1.54 Mbit/s；发现 UDP 43867、连接 TCP 43867。
 
 待测（无实测依据，不编造目标值）：端到端延迟、断线重连时限、音质指标。补测时记录设备、网络和采样条件后再定护栏线。
+
+## CI 状态（无 CI，明示理由）
+
+本仓无 .github/workflows：GitHub Actions 为 $0 budget，托管 runner 不可用；
+自托管 runner 惯例是每仓专用 label（ci240-linux-<仓名> / ci240-winpub-<短名>），
+本仓未在 240 注册专用 runner，不猜 label 硬加。且本仓是 Windows WASAPI 音频工具，
+构建需 MSVC 工具链与 Windows SDK、验收需真实音频设备与 VB-CABLE，
+Linux runner 覆盖不了。验证以本地 `cargo test --locked --release` 与
+MAINTAINING.md 的设备测试为准。将来注册 Windows 专用 runner 后再加 CI。

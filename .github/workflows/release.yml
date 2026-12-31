@@ -1,0 +1,132 @@
+name: Signed EarLink release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: # 仅检查打包，不使用签名密钥
+
+permissions: {}
+concurrency:
+  group: signed-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'fanweiya/EarLink' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    continue-on-error: true
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps: &release-steps
+      - name: Recheck the hosted refusal before checkout
+        if: runner.environment == 'self-hosted'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: C:\ci-tools\verify-billing.ps1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Rust for Windows x64
+        shell: pwsh
+        run: ./.github/scripts/rust.ps1
+      - name: Check source, bundle the verified driver and test
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse refs/remotes/origin/main) -cne (git rev-parse HEAD)) { throw '只打包 main 的当前提交' }
+          $pkg = (cargo metadata --offline --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0]
+          if ($pkg.version -cnotmatch '^\d+\.\d+\.\d+$') { throw '请使用正式版本号' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -cne "v$($pkg.version)") { throw '源码版本与标签不符' }
+          ./build-release.ps1 -Unsigned
+          $file = Get-Item 'dist/EarLink-local.exe'
+          if ($file.Length -ge 24MB -or $file.Length -eq 0) { throw '安装包大小无效' }
+          if ($file.VersionInfo.ProductName -cne 'EarLink') { throw '产品信息无效' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-${{ github.sha }}-${{ github.run_attempt }}
+          path: dist/EarLink-local.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  verify:
+    name: Verify Windows
+    needs: build
+    if: >-
+      !cancelled() && github.repository == 'fanweiya/EarLink' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    permissions:
+      actions: read
+      checks: read
+    uses: ./.github/workflows/windows-result.yml
+
+  release240:
+    name: Build release on 240
+    needs: verify
+    if: needs.verify.outputs.route == 'ci240' && github.repository == 'fanweiya/EarLink' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ci240-winpub-ear
+    timeout-minutes: 55
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps: *release-steps
+
+  sign:
+    needs: [build, verify, release240]
+    if: >-
+      !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted &&
+      needs.verify.result == 'success' &&
+      ((needs.verify.outputs.route == 'hosted' && needs.build.result == 'success' && needs.release240.result == 'skipped') ||
+       (needs.verify.outputs.route == 'ci240' && needs.release240.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: update-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/package.mjs
+            publisher.pub
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned-${{ github.sha }}-${{ github.run_attempt }}
+          path: unsigned
+      - name: Sign and verify against publisher.pub
+        env:
+          EARLINK_SIGNING_SEED_HEX: ${{ secrets.EARLINK_SIGNING_SEED_HEX }}
+        run: node .github/scripts/package.mjs sign unsigned/EarLink-local.exe "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed-${{ github.sha }}-${{ github.run_attempt }}
+          path: signed/*
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    needs: sign
+    if: "!cancelled() && needs.sign.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed-${{ github.sha }}-${{ github.run_attempt }}
+          path: signed
+      - name: Publish the signed installer
+        working-directory: signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$GITHUB_REF_NAME" EarLink-Setup.exe SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "EarLink $GITHUB_REF_NAME" --generate-notes

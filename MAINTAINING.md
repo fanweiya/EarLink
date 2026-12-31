@@ -22,11 +22,20 @@ cargo test --release --locked live_release_is_authentic -- --ignored
 ## 发布步骤
 
 1. 在 Cargo.toml 更新版本号，更新 Cargo.lock 和 CHANGELOG.md。使用不带预发布标记的正式版本号。
-2. 在持有项目签名私钥的 Windows 用户下，运行 `./build-release.ps1`。脚本检查原版 VB-CABLE 压缩包的摘要、运行单元测试，生成签名程序并再次验签。发布包在 dist 目录。
-3. 提交源码和文档，在对应提交上创建同版本标签，例如 `v0.2.0`。在 GitHub 发布正式 Release，上传 `EarLink-Setup.exe` 与 `SHA256SUMS.txt`。更新程序只识别这个固定的安装包文件名。
+2. 把源码和文档提交到 main，等待 CI 通过。在 Actions 手动运行 Signed EarLink release 可验证完整打包，手动运行不会签名或发布。常规检查及打包优先使用 GitHub 托管 Windows，任务分配前明确耗尽额度时才允许 240 构建。拉取请求只使用托管 Runner。测试失败、付款问题或原因不明确会阻止后续发布。
+3. 确认签名环境已配置。给 main 当前提交推送与源码版本一致的正式标签，例如 `v0.2.0`。Windows 构建校验 VB-CABLE 官方压缩包并执行测试。GitHub 托管的独立 Ubuntu 任务签名和验签。通过后，发布任务仅上传 `EarLink-Setup.exe` 与 `SHA256SUMS.txt`。重试时重新运行所有任务，确保使用同一次构建。
 4. 在未登录环境检查最新版本链接，运行上面的在线验签测试，并在两台电脑中分别验证「检查更新」。
 
 ## 签名与密钥
+
+首次配置时，在原发布者 Windows 账户登录 GitHub CLI，确认有管理 `fanweiya/EarLink` 环境密钥的权限。仓库环境 `update-signing` 只允许 `v*` 标签部署。执行以下命令一次即可。
+
+```powershell
+cargo run --release --locked --example publisher -- configure-ci
+gh secret list --repo fanweiya/EarLink --env update-signing
+```
+
+工具用当前用户的 DPAPI 读取原有密钥，核对 `publisher.pub`，通过标准输入交给 GitHub CLI 加密设置环境密钥 `EARLINK_SIGNING_SEED_HEX`。保留 Windows 原件。密钥缺失、与公钥不符或验签失败都会阻止发布。请勿在命令行、日志或聊天中粘贴私钥。使用原发布账户运行 `./build-release.ps1` 仍可在本地生成签名包。
 
 更新包由 Windows PE 程序、产品与平台标记、定长版本字段和 Ed25519 签名组成。客户端限定 HTTPS、目标仓库和安装包大小，下载后及安装前分别验签，拒绝降级和版本不匹配。
 

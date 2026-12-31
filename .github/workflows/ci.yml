@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows tests and build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: ${{ github.repository == 'fanweiya/EarLink' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    steps: &windows-steps
+      - name: Recheck the hosted refusal before checkout
+        if: runner.environment == 'self-hosted'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: C:\ci-tools\verify-billing.ps1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Rust for Windows x64
+        shell: pwsh
+        run: ./.github/scripts/rust.ps1
+      - name: Test and build
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo check --release --locked --example publisher
+          node --check .github/scripts/package.mjs
+          cargo test --release --locked
+          cargo build --release --locked
+
+  verify:
+    name: Verify Windows
+    needs: windows
+    if: >-
+      !cancelled() && github.repository == 'fanweiya/EarLink' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    permissions:
+      actions: read
+      checks: read
+    uses: ./.github/workflows/windows-result.yml
+
+  ci240:
+    name: Windows validation on 240
+    needs: verify
+    if: needs.verify.outputs.route == 'ci240' && github.repository == 'fanweiya/EarLink' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ci240-winpub-ear
+    timeout-minutes: 55
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps: *windows-steps

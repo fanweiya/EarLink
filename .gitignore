@@ -13,3 +13,4 @@
 .idea/
 /.agents/lock-*.json
 /.verification/
+.codegraph/

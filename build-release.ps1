@@ -1,6 +1,16 @@
-param([switch]$Unsigned)
+[CmdletBinding()]
+param(
+    [switch]$Unsigned,
+    [switch]$SignLocally
+)
 
 $ErrorActionPreference = 'Stop'
+if ($Unsigned.IsPresent -eq $SignLocally.IsPresent) {
+    throw '请选择一种构建方式。试包使用 -Unsigned，原发布账户离线签名使用 -SignLocally。'
+}
+if ($SignLocally -and ($env:CI -or $env:GITHUB_ACTIONS)) {
+    throw 'CI 构建只允许 -Unsigned，正式签名由独立的 GitHub 托管任务执行。'
+}
 $ProgressPreference = 'SilentlyContinue'
 Set-Location -LiteralPath $PSScriptRoot
 

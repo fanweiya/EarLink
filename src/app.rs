@@ -32,7 +32,9 @@ pub struct App {
     devices: Devices,
     ips: Vec<Ipv4Addr>,
     link: Link,
-    searching: Option<mpsc::Receiver<Vec<(String, Ipv4Addr)>>>,
+    searching: Option<(u64, mpsc::Receiver<Result<Vec<(String, Ipv4Addr)>, String>>)>,
+    search_gen: u64,
+    search_error: String,
     peers: Vec<(String, Ipv4Addr)>,
     installing: Option<mpsc::Receiver<bool>>,
 }
@@ -54,6 +56,8 @@ impl App {
             updater: Updater::default(),
             link: Link::default(),
             searching: None,
+            search_gen: 0,
+            search_error: String::new(),
             peers: Vec::new(),
             installing: None,
         };
@@ -82,11 +86,22 @@ impl App {
         if self.cfg.source || self.cfg.active || self.searching.is_some() {
             return;
         }
+        self.search_gen += 1;
+        let gen = self.search_gen;
         let (tx, rx) = mpsc::channel();
-        self.searching = Some(rx);
+        self.searching = Some((gen, rx));
         thread::spawn(move || {
-            let _ = tx.send(discovery::search().unwrap_or_default());
+            // 发现错误与查无设备分开传递，不折成空列表。
+            let _ = tx.send(discovery::search().map_err(|e| format!("{e:#}")));
         });
+    }
+
+    // 换角色或开始/停止连接时，旧搜索会话失效，晚到结果不得覆盖新状态。
+    fn invalidate_search(&mut self) {
+        self.search_gen += 1;
+        self.searching = None;
+        self.search_error.clear();
+        self.peers.clear();
     }
 
     pub fn update(&mut self) -> Result<()> {
@@ -102,13 +117,23 @@ impl App {
                 .into();
             }
         }
-        if let Some(rx) = &self.searching {
-            if let Ok(peers) = rx.try_recv() {
-                self.peers = peers;
-                self.searching = None;
-                if !self.cfg.active && self.cfg.peer_key.is_empty() && self.peers.len() == 1 {
-                    self.cfg.host = self.peers[0].1.to_string();
+        if let Some((gen, rx)) = &self.searching {
+            if *gen == self.search_gen && !self.cfg.source && !self.cfg.active {
+                if let Ok(result) = rx.try_recv() {
+                    self.searching = None;
+                    match result {
+                        Ok(peers) => {
+                            self.search_error.clear();
+                            self.peers = peers;
+                            if self.cfg.peer_key.is_empty() && self.peers.len() == 1 {
+                                self.cfg.host = self.peers[0].1.to_string();
+                            }
+                        }
+                        Err(e) => self.search_error = e,
+                    }
                 }
+            } else {
+                self.searching = None;
             }
         }
         let next = self.link.status.lock().unwrap().clone();
@@ -310,7 +335,7 @@ impl App {
             self.cfg = next;
             self.restart();
             if resume_search {
-                self.peers.clear();
+                self.invalidate_search();
                 self.search();
             }
             self.cfg.save()?;
@@ -330,7 +355,7 @@ impl App {
             "source":c.source,"active":c.active,"host":c.host,"headphones":c.headphones,
             "mic":c.mic,"system":c.system,"cable":c.cable,"peer":c.peer_name,"name":self.name,
             "devices":self.devices,"state":self.state,"startup":self.startup,"alert":self.alert,
-            "ips":self.ips,"peers":self.peers,"searching":self.searching.is_some(),
+            "ips":self.ips,"peers":self.peers,"searching":self.searching.is_some(),"searchError":self.search_error,
             "micReady":self.devices.mic_ready(&c.mic),"confirmed":self.link.approved.load(Relaxed),
             "installing":self.installing.is_some(),
             "version":crate::package::CURRENT,"update":self.updater,"autoCheck":c.check_on_start,

@@ -268,7 +268,7 @@ function render(m){
   text('peerAddress',online||pair?s.address:'本机 IP   '+(m.ips.slice(0,3).join('  /  ')||'未找到网络'));
   show('pair',asking);text('code',s.code);$('approve').disabled=m.confirmed;
   text('approve',m.confirmed?'等待另一端确认':'两边一致，确认配对');
-  const notice=online?(src?'系统声音正发往耳机电脑。':'已记住这台电脑，下次将自动重连。'):pair?(asking?'仅在两端显示的数字相同时确认。':'等待对方核对配对码…'):active?s.detail:src?'开启共享后，局域网中的耳机电脑即可找到本机。':m.peers.length?'点击上方电脑即可连接，也可手动输入 IP。':m.searching?'正在查找同一局域网内的电脑…':'等待对方开启共享，列表会自动刷新。也可手动输入 IP。';
+  const notice=online?(src?'系统声音正发往耳机电脑。':'已记住这台电脑，下次将自动重连。'):pair?(asking?'仅在两端显示的数字相同时确认。':'等待对方核对配对码…'):active?s.detail:src?'开启共享后，局域网中的耳机电脑即可找到本机。':m.peers.length?'点击上方电脑即可连接，也可手动输入 IP。':m.searching?'正在查找同一局域网内的电脑…':m.searchError?'查找失败：'+m.searchError+'。可手动输入 IP。':'等待对方开启共享，列表会自动刷新。也可手动输入 IP。';
   text('notice',notice);$('notice').className=['error','retry'].includes(s.phase)?'warn':'';
   $('connect').className=active?'stop':'primary';text('connect',pair?'取消配对':src?(active?'停止共享':'开启共享'):active?(online?'断开连接':'停止重试'):'连接');
   text('outLabel',src?'发送系统声音':'耳机播放');

@@ -119,12 +119,21 @@ impl Link {
             } else {
                 if retries % 3 == 1 && !cfg.peer_key.is_empty() {
                     let target = &cfg.peer_name;
-                    if let Some((_, ip)) = discovery::search()
-                        .unwrap_or_default()
-                        .into_iter()
-                        .find(|(n, _)| n.eq_ignore_ascii_case(target))
-                    {
-                        host = Some(ip);
+                    match discovery::search() {
+                        Ok(peers) => {
+                            if let Some((_, ip)) = peers
+                                .into_iter()
+                                .find(|(n, _)| n.eq_ignore_ascii_case(target))
+                            {
+                                host = Some(ip);
+                            }
+                        }
+                        Err(e) => {
+                            self.set("retry", format!("查找发声电脑失败：{e:#}。正在重试…"));
+                            retries += 1;
+                            self.delay(2800);
+                            continue;
+                        }
                     }
                 }
                 let ip = host.context("请输入发声电脑的 IPv4 地址")?;

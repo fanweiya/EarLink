@@ -61,8 +61,23 @@ pub fn run(exe: &Path, source: bool, updating: bool, stage_only: bool) -> Result
 }
 
 // Stage on the destination volume. A running Windows image may be renamed, not overwritten.
+fn same_content(a: &Path, b: &Path) -> bool {
+    match (fs::read(a), fs::read(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
+}
+
 fn replace(from: &Path, target: &Path, backup: &Path) -> Result<()> {
+    // 重放同一安装包：正式件已是本次内容就不再轮转，备份保留上一版。
+    if target.exists() && same_content(from, target) {
+        return Ok(());
+    }
     let staged = target.with_extension("new");
+    // 上次在两次改名之间中断：正式件缺失、暂存件已核实为本次内容，直接提交暂存件。
+    if !target.exists() && staged.exists() && same_content(from, &staged) {
+        return fs::rename(&staged, target).map_err(Into::into);
+    }
     fs::copy(from, &staged)?;
     let had_old = target.exists();
     if had_old {
@@ -93,6 +108,10 @@ mod tests {
         assert!(replace(&new, &old, &backup).is_err());
         assert_eq!(fs::read(&old)?, b"before");
         fs::write(&new, b"after")?;
+        replace(&new, &old, &backup)?;
+        assert_eq!(fs::read(&old)?, b"after");
+        assert_eq!(fs::read(&backup)?, b"before");
+        // 重放同一安装包不得把备份冲成新版。
         replace(&new, &old, &backup)?;
         assert_eq!(fs::read(&old)?, b"after");
         assert_eq!(fs::read(&backup)?, b"before");

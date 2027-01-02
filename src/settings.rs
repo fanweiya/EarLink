@@ -1,7 +1,11 @@
 use crate::{audio, transport, windows};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process,
+};
 
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -146,8 +150,19 @@ impl Settings {
     }
 
     pub fn save(&self) -> Result<()> {
-        let base = dir()?;
-        let tmp = base.join("settings.tmp");
+        self.save_to(&dir()?)
+    }
+
+    fn save_to(&self, base: &Path) -> Result<()> {
+        // 临时名带 pid 与随机后缀：双实例同写时各写各的临时文件，
+        // 同目录 rename 仍保证 settings.json 原子替换、不出现半截内容。
+        let mut random = [0u8; 8];
+        getrandom::getrandom(&mut random).context("生成临时文件名失败")?;
+        let tmp = base.join(format!(
+            "settings.{}.{}.tmp",
+            process::id(),
+            hex::encode(random)
+        ));
         fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
         fs::rename(tmp, base.join("settings.json")).context("保存设置失败")
     }
@@ -185,6 +200,46 @@ mod tests {
         assert_eq!(devices.output_for_call(&settings), out);
         settings.mic = "USB mic".into();
         assert_eq!(devices.output_for_call(&settings), "Stereo");
+    }
+
+    #[test]
+    fn concurrent_saves_do_not_collide() -> Result<()> {
+        let mut random = [0u8; 8];
+        getrandom::getrandom(&mut random)?;
+        let base = env::temp_dir().join(format!(
+            "earlink-settings-test-{}-{}",
+            process::id(),
+            hex::encode(random)
+        ));
+        fs::create_dir_all(&base)?;
+        let writers: Vec<_> = ["a", "b"]
+            .into_iter()
+            .map(|host| {
+                let base = base.clone();
+                std::thread::spawn(move || -> Result<()> {
+                    let settings = Settings {
+                        host: host.into(),
+                        ..Default::default()
+                    };
+                    for _ in 0..20 {
+                        settings.save_to(&base)?;
+                    }
+                    Ok(())
+                })
+            })
+            .collect();
+        for writer in writers {
+            writer.join().expect("writer thread panicked")?;
+        }
+        let saved: Settings = serde_json::from_slice(&fs::read(base.join("settings.json"))?)?;
+        assert!(saved.host == "a" || saved.host == "b");
+        let leftovers: Vec<_> = fs::read_dir(&base)?
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "残留临时文件: {leftovers:?}");
+        fs::remove_dir_all(&base)?;
+        Ok(())
     }
 
     #[test]

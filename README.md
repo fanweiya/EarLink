@@ -68,3 +68,5 @@ cargo build --locked --release
 ```
 
 普通构建不要求预先下载驱动。若需要离线驱动包，可运行 `./build-release.ps1 -Unsigned`，脚本会下载并校验官方压缩包，并构建本地测试程序。此程序不能用作官方更新。发布者操作和设备测试见 [维护指南](MAINTAINING.md)。
+
+CI quota routing: spending limit/budget 耗尽属额度耗尽、切 240；付款失败/卡异常不切；判定失败/超时默认 route=hosted，不挂发布链。

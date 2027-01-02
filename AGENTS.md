@@ -30,7 +30,7 @@ cargo build --locked --release
 ## CI 与发布
 
 - 开工前核对工作区、`origin/main` 和其他维护者正在处理的任务。基于最新默认分支开发，源码归档只供查阅。只修改说明或维护工具时，验证并推送，无需创建应用版本。
-- `ci.yml` 和 `release.yml` 优先使用 GitHub 托管 Windows。仅当同一次运行明确提示额度耗尽、尚未分配 Runner 且未执行任何步骤时，才允许 `ci240-winpub-ear` 测试和构建。拉取请求、付款异常、超时、取消、编译或测试失败均不得切换。240 不接收签名密钥或发布写权限。
+- `ci.yml` 和 `release.yml` 优先使用 GitHub 托管 Windows。仅当同一次运行明确提示额度耗尽、尚未分配 Runner 且未执行任何步骤时，才允许 `ci240-winpub-ear` 测试和构建。拉取请求、付款失败/卡异常、超时、取消、编译或测试失败均不得切换（spending limit/budget 耗尽属额度耗尽、切 240；付款失败/卡异常不切；判定失败/超时默认 route=hosted，不挂发布链）。240 不接收签名密钥或发布写权限。
 - 本地试包使用 `./build-release.ps1 -Unsigned`。从 `main` 手动运行发布工作流也只验证打包。正式发布前核对 Cargo 版本、更新日志、CI 和现有标签，在 `main` 当前提交推送未使用的 `vX.Y.Z`。签名任务仅在 GitHub 托管环境 `update-signing` 使用本项目密钥，验签通过后再由独立任务发布。保留 `publisher.pub` 与原发布账户的 DPAPI 密钥。
 - 仅向 GitHub Releases 发布。下载支持 GitHub 直连、`gh-proxy.com` 和 `gh-proxy.org`，不向 R2 上传。发布后核对安装包的版本、SHA-256 和 Ed25519 签名。打包其他产品时单独核验被 Git 忽略的安装包，保留历史原件并排除旧版。
 
